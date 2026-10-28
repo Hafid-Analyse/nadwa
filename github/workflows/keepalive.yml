@@ -1,0 +1,39 @@
+# =====================================================================
+#  إبقاء مشروع Supabase نشطًا (حتى لا يتوقف بعد 7 أيام دون استعمال)
+#  يزور قاعدة البيانات تلقائيًا كل يومين، ويقرأ الرابط والمفتاح العام من config.js
+#  للتشغيل اليدوي: تبويب Actions ← Keep Supabase awake ← Run workflow
+# =====================================================================
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: '17 6 */2 * *'   # كل يومين على الساعة 06:17 (توقيت غرينتش)
+  workflow_dispatch:          # زر تشغيل يدوي
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: زيارة قاعدة البيانات
+        run: |
+          URL=$(grep -oE "SUPABASE_URL:[[:space:]]*'[^']+'" config.js | sed -E "s/.*'([^']+)'.*/\1/")
+          KEY=$(grep -oE "SUPABASE_KEY:[[:space:]]*'[^']+'" config.js | sed -E "s/.*'([^']+)'.*/\1/")
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "لم أجد الرابط أو المفتاح في config.js"; exit 1; fi
+          AUTH=()
+          case "$KEY" in eyJ*) AUTH=(-H "Authorization: Bearer $KEY");; esac
+          for i in 1 2 3; do
+            CODE=$(curl -s -o resp.json -w '%{http_code}' -X POST "$URL/rest/v1/rpc/get_board" \
+              -H "apikey: $KEY" "${AUTH[@]}" -H 'Content-Type: application/json' -d '{}' || true)
+            echo "محاولة $i ← HTTP $CODE"
+            if [ "$CODE" = "200" ]; then head -c 200 resp.json; echo; echo "✓ المشروع نشط"; exit 0; fi
+            sleep 20
+          done
+          echo "✗ لم يستجب المشروع — ربما توقف: افتح لوحة Supabase واضغط Resume project"
+          cat resp.json || true
+          exit 1
