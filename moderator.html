@@ -138,13 +138,14 @@
       <h1 id="title">…<small>🎙️ المنشّط</small></h1>
     </div>
     <div class="controls">
-      <label class="switch"><input type="checkbox" id="openToggle"> <span>باب الأسئلة مفتوح</span></label>
       <div class="links">
         <span id="themeSlot"></span>
         <a class="btn sm ghost" href="screen.html" target="_blank" title="شاشة العرض"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5l4 4 4-4"/><rect x="2.5" y="6.5" width="19" height="13" rx="2.5"/><path d="M8 22h8"/></svg><span class="lbl">شاشة العرض</span></a>
       </div>
     </div>
   </div>
+
+  <div id="phase"></div>
 
   <div class="layout">
     <div class="side">
@@ -292,7 +293,7 @@
       const d = await rpc('admin_list_questions', { p_pin: pin, p_event: ev.id });
       ev = d.event; qs = d.questions;
       $('title').firstChild.textContent = ev.title;
-      $('openToggle').checked = ev.is_open;
+      Nadwa.syncClock(ev); phaseUI.refresh();
       applyTheme(ev);
       if (!busy && $('modal').hidden) render();
     } catch (e) {
@@ -301,12 +302,7 @@
     } finally { timer = setTimeout(load, C.REFRESH_MODERATOR_SEC * 1000); }
   }
 
-  $('openToggle').onchange = async e => {
-    try {
-      ev = await rpc('admin_save_event', { p_pin: pin, p_event: ev.id, p_data: { is_open: e.target.checked } });
-      toast(ev.is_open ? 'فُتح باب الأسئلة' : 'أُغلق باب الأسئلة', 'ok');
-    } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'err'); }
-  };
+  const phaseUI = Nadwa.phaseControl($('phase'), { pin: () => pin, ev: () => ev, onEvent: e => { ev = Object.assign(ev || {}, e); } });
 
   $('themeSlot').appendChild(Nadwa.themeButton());
   adminGate(p => { pin = p; load(); });

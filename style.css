@@ -231,3 +231,23 @@ textarea { resize: vertical; min-height: 6.5em; }
   .orbs .o1, .orbs .o3 { display: none; }
   .orbs .o2, .orbs .o4 { opacity: .35; }
 }
+
+/* ---------- لوحة مراحل الندوة (المنشّط والمرافق) ---------- */
+.phasebox { background: var(--card); border: 1px solid var(--card-line); border-radius: 20px; padding: 12px; margin-bottom: 1rem; box-shadow: var(--shadow-sm); }
+.ph-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--field); border: 1.5px solid var(--field-line); border-radius: 16px; padding: 5px; }
+.ph-step { border: 0; background: none; border-radius: 12px; padding: .55em .4em; cursor: pointer; font-weight: 700; color: var(--chip-ink);
+  display: flex; align-items: center; justify-content: center; gap: .35em; font-size: .92rem; transition: .15s; }
+.ph-step span { font-size: 1.05em; }
+.ph-step.on { background: var(--grad); color: var(--on-accent); box-shadow: 0 4px 14px var(--glow); }
+.ph-body { padding: 10px 4px 2px; }
+.ph-note { font-size: .86rem; color: var(--muted); margin-bottom: 8px; }
+.ph-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ph-min { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; font-weight: 700; color: var(--ink2); }
+.ph-min input { width: 70px; padding: 8px 10px; text-align: center; border-radius: 12px; }
+.ph-timer { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.ph-timer b { font-size: 2.2rem; font-weight: 800; color: var(--amber-ink); font-variant-numeric: tabular-nums; direction: ltr; line-height: 1; }
+.ph-timer small { color: var(--muted); }
+@media (max-width: 680px) {
+  .ph-step { font-size: .82rem; flex-direction: column; gap: 0; }
+  .ph-row .btn { flex: 1 1 auto; min-height: 42px; }
+}

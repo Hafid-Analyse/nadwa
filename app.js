@@ -203,7 +203,78 @@
 
   setTheme(pickTheme(null));
 
+
+  // ---------------- مراحل الندوة: جمع ← تصويت ← إجابة ----------------
+  const PHASES = {
+    collect: { icon: '📝', label: 'جمع الأسئلة' },
+    vote:    { icon: '👍', label: 'التصويت' },
+    answer:  { icon: '🎤', label: 'الإجابة' },
+  };
+  // ساعة متزامنة مع الخادم حتى يتطابق العدّاد على كل الأجهزة
+  let clockOffset = 0;
+  function syncClock(ev) { if (ev && ev.server_now) clockOffset = Date.parse(ev.server_now) - Date.now(); }
+  function remainingMs(ev) { return ev && ev.vote_ends_at ? Math.max(0, Date.parse(ev.vote_ends_at) - (Date.now() + clockOffset)) : 0; }
+  function mmss(ms) { const s = Math.ceil(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+
+  // لوحة التحكم في المراحل (للمنشّط والمرافق)
+  // opts: { pin(), ev(), onEvent(ev) }
+  function phaseControl(el, opts) {
+    el.classList.add('phasebox');
+    let tick = null, lastKey = '';
+    function draw() {
+      const ev = opts.ev(); if (!ev) return;
+      const ph = ev.phase || 'collect';
+      const key = ph + '|' + (ev.vote_ends_at || '');
+      if (key !== lastKey) {
+        lastKey = key;
+        el.innerHTML = `
+          <div class="ph-steps">${Object.entries(PHASES).map(([k, p]) =>
+            `<button type="button" class="ph-step${k === ph ? ' on' : ''}" data-ph="${k}"><span>${p.icon}</span>${p.label}</button>`).join('')}</div>
+          <div class="ph-body">${ph === 'collect' ? `
+              <div class="ph-note">الحاضرون يكتبون أسئلتهم ويرون أسئلتهم فقط.</div>
+              <div class="ph-row"><label class="ph-min">مدة التصويت <input type="number" id="phMin" min="1" max="60" step="1" value="${C.VOTE_DEFAULT_MIN || 5}"> دقيقة</label>
+              <button type="button" class="btn sm" data-ph="vote">👍 ابدأ التصويت</button></div>`
+            : ph === 'vote' ? `
+              <div class="ph-timer"><b id="phLeft">--:--</b><small>متبقٍّ على نهاية التصويت</small></div>
+              <div class="ph-row">
+                <button type="button" class="btn sm quiet" data-add="1">+ دقيقة</button>
+                <button type="button" class="btn sm quiet" data-add="5">+ 5 دقائق</button>
+                <button type="button" class="btn sm danger" data-ph="answer">⏹ إنهاء التصويت الآن</button>
+              </div>`
+            : `
+              <div class="ph-note">الأسئلة والتصويت مغلقان. الجميع يتابع على الشاشة.</div>
+              <div class="ph-row"><button type="button" class="btn sm quiet" data-add="2">↺ إعادة فتح التصويت دقيقتين</button></div>`}
+          </div>`;
+      }
+      const left = el.querySelector('#phLeft');
+      if (left) left.textContent = mmss(remainingMs(ev));
+    }
+    async function call(fn, args, msg) {
+      el.querySelectorAll('button').forEach(b => (b.disabled = true));
+      try {
+        const ev = await rpc(fn, Object.assign({ p_pin: opts.pin(), p_event: opts.ev().id }, args));
+        syncClock(ev); opts.onEvent(ev); lastKey = ''; draw(); toast(msg, 'ok');
+      } catch (e) { toast(e.message, 'err'); lastKey = ''; draw(); }
+    }
+    el.addEventListener('click', e => {
+      const p = e.target.closest('[data-ph]'), a = e.target.closest('[data-add]');
+      const ev = opts.ev(); if (!ev) return;
+      if (p) {
+        const to = p.dataset.ph;
+        if (to === ev.phase && to !== 'vote') return;
+        if (to === 'vote' && ev.phase === 'vote') return;
+        const min = +((el.querySelector('#phMin') || {}).value || C.VOTE_DEFAULT_MIN || 5);
+        if (to === 'collect' && !confirm('العودة إلى مرحلة جمع الأسئلة؟ سيُفتح باب الأسئلة من جديد.')) return;
+        call('admin_set_phase', { p_phase: to, p_minutes: min },
+          to === 'vote' ? `بدأ التصويت (${min} د)` : to === 'answer' ? 'أُغلق التصويت — مرحلة الإجابة' : 'فُتح باب الأسئلة');
+      }
+      if (a) call('admin_add_vote_time', { p_minutes: +a.dataset.add }, `أُضيف ${a.dataset.add} د`);
+    });
+    clearInterval(tick); tick = setInterval(draw, 500);
+    return { refresh() { draw(); } };
+  }
+
   const STATUS_LABEL = { pending: 'بانتظار المراجعة', approved: 'معروض', answered: 'تمت الإجابة', hidden: 'مخفي' };
 
-  window.Nadwa = { rpc, drawQr, setTheme, pickTheme, themeButton, initials, deviceId, store, session, esc, applyTheme, formatDate, toast, attendeeUrl, flip, adminGate, STATUS_LABEL, C };
+  window.Nadwa = { PHASES, syncClock, remainingMs, mmss, phaseControl, rpc, drawQr, setTheme, pickTheme, themeButton, initials, deviceId, store, session, esc, applyTheme, formatDate, toast, attendeeUrl, flip, adminGate, STATUS_LABEL, C };
 })();

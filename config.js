@@ -7,7 +7,9 @@ window.NADWA_CONFIG = {
   SUPABASE_KEY: 'sb_publishable_JR4WsQS6jpjzDf6wSm9UlQ_T55KlcWB',    // Publishable key (أو anon public)
 
   // كل كم ثانية تتحدث القوائم
-  REFRESH_ATTENDEE_SEC: 30,   // هاتف الحاضر
+  REFRESH_ATTENDEE_SEC: 30,   // هاتف الحاضر (مرحلتا الجمع والإجابة)
+  REFRESH_ATTENDEE_VOTE_SEC: 5,  // هاتف الحاضر أثناء التصويت (ليظهر الترتيب والعدّاد حيًّا)
+  VOTE_DEFAULT_MIN: 5,        // مدة التصويت الافتراضية بالدقائق
   REFRESH_SCREEN_SEC: 3,      // شاشة العرض
   REFRESH_MODERATOR_SEC: 3,   // لوحة المنشّط
 
