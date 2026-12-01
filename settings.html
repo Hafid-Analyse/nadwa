@@ -118,9 +118,9 @@
     </section>
 
     <section class="card">
-      <h2>المراجعة وباب الأسئلة</h2>
+      <h2>المراجعة ومرحلة الندوة</h2>
       <label class="switch"><input type="checkbox" id="f_mod"><span><b>مراجعة المنشّط قبل النشر</b><small>مفعّلة: يظهر السؤال بعد قبولك · معطّلة: يظهر مباشرة للجميع</small></span></label>
-      <label class="switch"><input type="checkbox" id="f_open"><span><b>باب الأسئلة مفتوح</b><small>عند الإغلاق يتصفّح الحاضرون ويعجبون فقط</small></span></label>
+      <p class="muted" id="f_phase" style="margin:.6rem 0 0"></p>
     </section>
 
     <section class="card">
@@ -205,7 +205,9 @@
     $('f_date').value = e.event_date || ''; $('f_max').value = e.max_len;
     $('f_speakers').value = (e.speakers || []).join('\n');
     document.querySelector(`input[name=name_mode][value=${e.name_mode}]`).checked = true;
-    $('f_mod').checked = e.moderation; $('f_open').checked = e.is_open;
+    $('f_mod').checked = e.moderation;
+    const ph = Nadwa.PHASES[e.phase] || Nadwa.PHASES.collect;
+    $('f_phase').innerHTML = `المرحلة الحالية: <b>${ph.icon} ${ph.label}</b> — التحكم فيها من صفحة المنشّط أو المرافق`;
     $('f_accent').value = (/^#[0-9a-f]{6}$/i.test(e.accent) && !['#0f766e', '#19e3c0', '#0c9e85'].includes(e.accent.toLowerCase())) ? e.accent : '#19e3c0';
     $('accentHex').dataset.def = ['#0f766e', '#19e3c0', '#0c9e85'].includes((e.accent || '').toLowerCase()) ? '1' : '';
     $('accentHex').textContent = $('accentHex').dataset.def ? 'الافتراضي (حسب الوضع)' : $('f_accent').value;
@@ -229,7 +231,7 @@
         max_len: +$('f_max').value || 300,
         speakers: $('f_speakers').value.split('\n').map(s => s.trim()).filter(Boolean),
         name_mode: document.querySelector('input[name=name_mode]:checked').value,
-        moderation: $('f_mod').checked, is_open: $('f_open').checked,
+        moderation: $('f_mod').checked,
         accent: $('f_accent').value, logo_url: $('f_logo').value.trim(),
         theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'dark',
       }});
