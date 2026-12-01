@@ -302,7 +302,7 @@
     } finally { timer = setTimeout(load, C.REFRESH_MODERATOR_SEC * 1000); }
   }
 
-  const phaseUI = Nadwa.phaseControl($('phase'), { pin: () => pin, ev: () => ev, onEvent: e => { ev = Object.assign(ev || {}, e); } });
+  const phaseUI = Nadwa.phaseControl($('phase'), { role: 'moderator', pin: () => pin, ev: () => ev, onEvent: e => { ev = Object.assign(ev || {}, e); } });
 
   $('themeSlot').appendChild(Nadwa.themeButton());
   adminGate(p => { pin = p; load(); });

@@ -250,7 +250,7 @@
     act(b.dataset.act, b.dataset.q);
   });
 
-  const phaseUI = Nadwa.phaseControl($('phase'), { pin: () => pin, ev: () => ev, onEvent: e => { ev = Object.assign(ev || {}, e); } });
+  const phaseUI = Nadwa.phaseControl($('phase'), { role: 'assistant', pin: () => pin, ev: () => ev, onEvent: e => { ev = Object.assign(ev || {}, e); } });
 
   $('themeSlot').appendChild(Nadwa.themeButton());
   adminGate(p => { pin = p; load(); });

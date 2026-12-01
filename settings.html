@@ -120,6 +120,13 @@
     <section class="card">
       <h2>المراجعة ومرحلة الندوة</h2>
       <label class="switch"><input type="checkbox" id="f_mod"><span><b>مراجعة المنشّط قبل النشر</b><small>مفعّلة: يظهر السؤال بعد قبولك · معطّلة: يظهر مباشرة للجميع</small></span></label>
+      <div class="field" id="f_ctrlBox"><span>من يتحكم في المراحل (جمع ← تصويت ← إجابة)؟ مراجعة الأسئلة تبقى دائمًا عند المرافق</span>
+        <div class="choice">
+          <label><input type="radio" name="phase_control" value="both"><span><b>👥 كلاهما</b><small>المنشّط والمرافق معًا</small></span></label>
+          <label><input type="radio" name="phase_control" value="moderator"><span><b>🎙️ المنشّط وحده</b><small>المرافق يرى المرحلة والعدّاد فقط</small></span></label>
+          <label><input type="radio" name="phase_control" value="assistant"><span><b>📋 المرافق وحده</b><small>المنشّط يرى المرحلة والعدّاد فقط</small></span></label>
+        </div>
+      </div>
       <p class="muted" id="f_phase" style="margin:.6rem 0 0"></p>
     </section>
 
@@ -207,7 +214,11 @@
     document.querySelector(`input[name=name_mode][value=${e.name_mode}]`).checked = true;
     $('f_mod').checked = e.moderation;
     const ph = Nadwa.PHASES[e.phase] || Nadwa.PHASES.collect;
-    $('f_phase').innerHTML = `المرحلة الحالية: <b>${ph.icon} ${ph.label}</b> — التحكم فيها من صفحة المنشّط أو المرافق`;
+    const pc = e.phase_control;
+    $('f_ctrlBox').hidden = !pc;   // قبل تشغيل update-phase-control.sql لا يظهر الخيار
+    if (pc) document.querySelector(`input[name=phase_control][value=${pc}]`).checked = true;
+    const who = { moderator: 'صفحة المنشّط', assistant: 'صفحة المرافق' }[pc] || 'صفحة المنشّط أو المرافق';
+    $('f_phase').innerHTML = `المرحلة الحالية: <b>${ph.icon} ${ph.label}</b> — التحكم فيها من ${who}`;
     $('f_accent').value = (/^#[0-9a-f]{6}$/i.test(e.accent) && !['#0f766e', '#19e3c0', '#0c9e85'].includes(e.accent.toLowerCase())) ? e.accent : '#19e3c0';
     $('accentHex').dataset.def = ['#0f766e', '#19e3c0', '#0c9e85'].includes((e.accent || '').toLowerCase()) ? '1' : '';
     $('accentHex').textContent = $('accentHex').dataset.def ? 'الافتراضي (حسب الوضع)' : $('f_accent').value;
@@ -235,6 +246,10 @@
         accent: $('f_accent').value, logo_url: $('f_logo').value.trim(),
         theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'dark',
       }});
+      const cur = events.find(x => x.id === selId) || {};
+      const pcNew = (document.querySelector('input[name=phase_control]:checked') || {}).value;
+      if (cur.phase_control && pcNew && pcNew !== cur.phase_control)
+        await rpc('admin_set_phase_control', { p_pin: pin, p_event: selId, p_mode: pcNew });
       toast('تم الحفظ ✓', 'ok'); await loadEvents();
     } catch (e) { toast(e.message, 'err'); }
     finally { $('saveBtn').disabled = false; }

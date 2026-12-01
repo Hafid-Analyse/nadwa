@@ -217,17 +217,28 @@
   function mmss(ms) { const s = Math.ceil(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
 
   // لوحة التحكم في المراحل (للمنشّط والمرافق)
-  // opts: { pin(), ev(), onEvent(ev) }
+  // opts: { pin(), ev(), onEvent(ev), role: 'moderator' | 'assistant' }
+  // phase_control في الندوة: moderator | assistant | both — من لا يملك التحكم يرى المرحلة والعدّاد فقط
+  const CONTROL_LABEL = { moderator: 'المنشّط', assistant: 'المرافق' };
+  function canControl(ev, role) { const c = ev && ev.phase_control; return !c || c === 'both' || c === role; }
   function phaseControl(el, opts) {
     el.classList.add('phasebox');
     let tick = null, lastKey = '';
     function draw() {
       const ev = opts.ev(); if (!ev) return;
       const ph = ev.phase || 'collect';
-      const key = ph + '|' + (ev.vote_ends_at || '');
+      const can = canControl(ev, opts.role);
+      const key = ph + '|' + (ev.vote_ends_at || '') + '|' + can;
       if (key !== lastKey) {
         lastKey = key;
-        el.innerHTML = `
+        if (!can) {
+          el.innerHTML = `
+          <div class="ph-steps ro">${Object.entries(PHASES).map(([k, p]) =>
+            `<span class="ph-step${k === ph ? ' on' : ''}"><span>${p.icon}</span>${p.label}</span>`).join('')}</div>
+          <div class="ph-body">${ph === 'vote' ? `<div class="ph-timer"><b id="phLeft">--:--</b><small>متبقٍّ على نهاية التصويت</small></div>` : ''}
+            <div class="ph-note">🔒 التحكم في المراحل عند ${CONTROL_LABEL[ev.phase_control] || ''} في هذه الندوة.</div>
+          </div>`;
+        } else el.innerHTML = `
           <div class="ph-steps">${Object.entries(PHASES).map(([k, p]) =>
             `<button type="button" class="ph-step${k === ph ? ' on' : ''}" data-ph="${k}"><span>${p.icon}</span>${p.label}</button>`).join('')}</div>
           <div class="ph-body">${ph === 'collect' ? `
@@ -258,7 +269,7 @@
     }
     el.addEventListener('click', e => {
       const p = e.target.closest('[data-ph]'), a = e.target.closest('[data-add]');
-      const ev = opts.ev(); if (!ev) return;
+      const ev = opts.ev(); if (!ev || !canControl(ev, opts.role)) return;
       if (p) {
         const to = p.dataset.ph;
         if (to === ev.phase && to !== 'vote') return;

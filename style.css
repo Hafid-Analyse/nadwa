@@ -239,6 +239,8 @@ textarea { resize: vertical; min-height: 6.5em; }
   display: flex; align-items: center; justify-content: center; gap: .35em; font-size: .92rem; transition: .15s; }
 .ph-step span { font-size: 1.05em; }
 .ph-step.on { background: var(--grad); color: var(--on-accent); box-shadow: 0 4px 14px var(--glow); }
+.ph-steps.ro .ph-step { cursor: default; }
+.ph-steps.ro .ph-step:not(.on) { opacity: .55; }
 .ph-body { padding: 10px 4px 2px; }
 .ph-note { font-size: .86rem; color: var(--muted); margin-bottom: 8px; }
 .ph-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
