@@ -28,6 +28,21 @@
   .sbtns { display: flex; gap: .5rem; flex: none; }
   .spotbar small { display: block; opacity: .75; font-weight: 700; font-size: .8rem; }
   .spotbar .btn.quiet { background: rgba(0,0,0,.15); color: var(--on-accent); border-color: rgba(0,0,0,.15); }
+  .qbox { background: var(--card); border: 1px solid var(--card-line); border-radius: 20px; padding: 12px; margin-bottom: 1rem; box-shadow: var(--shadow-sm); }
+  .qbox.warn { border-color: color-mix(in srgb, var(--amber) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 14%, transparent); }
+  .qhead { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .5rem; }
+  .qhead b { font-size: 1rem; }
+  .qhead .qw { color: var(--amber-ink); font-weight: 700; font-size: .86rem; }
+  .qhead small { color: var(--muted); margin-inline-start: auto; font-size: .8rem; }
+  .qi { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem; border-radius: 14px; background: var(--field); border: 1px solid var(--field-line); margin-top: .4rem; }
+  .qi .qn { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .85rem; background: var(--grad); color: var(--on-accent); }
+  .qi .qt { flex: 1; min-width: 0; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+  .qi .qt small { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; }
+  .qi .qb { display: flex; gap: .3rem; flex: none; }
+  .qi .qb button { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--field-line); background: var(--card); color: var(--ink); font-size: 1rem; cursor: pointer; }
+  .qi .qb button:disabled { opacity: .35; cursor: default; }
+  .qi.onscreen { border-color: var(--accent-line); }
+  .qempty { color: var(--muted); font-size: .88rem; padding: .3rem .2rem; }
   .tabs { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; position: sticky; top: 0; padding: .6rem 0; z-index: 5;
     background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   .tabs button { border: 1px solid var(--chip-line); background: var(--chip); border-radius: 99px; padding: .45em 1.05em; cursor: pointer; font-weight: 700; color: var(--chip-ink); transition: .15s; }
@@ -119,6 +134,11 @@
     <div class="t" id="spotText"></div>
   </div>
 
+  <section class="qbox" id="queueBox" hidden>
+    <div class="qhead"><b>🎯 الطابور</b><span class="badge" id="qCount">0</span><span class="qw" id="qWarn"></span><small>يظهر عند المنشّط أولًا بهذا الترتيب</small></div>
+    <div id="queue"></div>
+  </section>
+
   <div class="tabs" role="tablist">
     <button data-tab="pending" aria-selected="true">بانتظار المراجعة<span class="c">0</span></button>
     <button data-tab="approved" aria-selected="false">المعروضة<span class="c">0</span></button>
@@ -135,6 +155,7 @@
   const { rpc, esc, applyTheme, toast, flip, adminGate, C } = Nadwa;
   const $ = id => document.getElementById(id);
   let pin, ev, qs = [], tab = 'pending', timer, firstLoad = true, busy = false;
+  let queue = [], queueOn = false;   // طابور المرافق: معرّفات الأسئلة بالترتيب
   const params = new URLSearchParams(location.search);
 
   // المرافق: يقبل، يصحّح (قبل القبول فقط)، يُخفي — العرض على الشاشة و"تمت الإجابة" للمنشّط وحده
@@ -161,6 +182,9 @@
     $('spotbar').hidden = !spot;
     if (spot) $('spotText').innerHTML = esc(spot.body) + `<small>📺 معروض الآن على الشاشة (يتحكّم فيه المنشّط) · ${spot.likes} إعجاب</small>`;
 
+    renderQueue(spot);
+    const qpos = new Map(queue.map((id, i) => [id, i]));
+
     let rows = qs.filter(q => q.status === tab);
     if (tab === 'approved') rows.sort((a, b) => b.likes - a.likes);
     else if (tab === 'answered') rows.sort((a, b) => (b.answered_at || '').localeCompare(a.answered_at || ''));
@@ -181,13 +205,50 @@
             </div>` : esc(q.body)}
             <div class="meta"><span class="lk">♥ ${q.likes}</span><span>${q.author ? esc(q.author) : 'بدون اسم'}</span>${q.target ? `<span>إلى: ${esc(q.target)}</span>` : ''}<span>${fmtTime(q.created_at)}</span>${q.original_body ? '<span class="badge amber">مُصحَّح</span>' : ''}</div>
             ${q.original_body && editing !== q.id ? `<div class="orig"><b>النص الأصلي:</b> ${esc(q.original_body)}</div>` : ''}
-            ${editing === q.id || !ACTIONS[q.status].length ? '' : `<div class="actions">${ACTIONS[q.status].map(([a, label, cls]) =>
-              `<button class="btn sm ${cls}" data-act="${a}" data-q="${q.id}">${label}</button>`).join('')}</div>`}
+            ${editing === q.id ? '' : (() => {
+              const acts = (queueOn && q.status === 'approved' && !qpos.has(q.id) ? [['queue', '➕ إلى الطابور', '']] : []).concat(ACTIONS[q.status]);
+              const inQ = queueOn && qpos.has(q.id) ? `<span class="badge">🎯 في الطابور #${qpos.get(q.id) + 1}</span>` : '';
+              return acts.length || inQ ? `<div class="actions">${inQ}${acts.map(([a, label, cls]) =>
+                `<button class="btn sm ${cls}" data-act="${a}" data-q="${q.id}">${label}</button>`).join('')}</div>` : '';
+            })()}
           </div>
           <div class="likes">${q.likes}<small>إعجاب</small></div>
         </article>`).join('') : '<p class="empty">لا توجد أسئلة هنا</p>';
     });
   }
+
+  // ---------- الطابور ----------
+  function renderQueue(spot) {
+    $('queueBox').hidden = !queueOn; if (!queueOn) return;
+    const byId = new Map(qs.map(q => [q.id, q]));
+    const items = queue.map(id => byId.get(id)).filter(q => q && q.status === 'approved');
+    const left = items.filter(q => !spot || q.id !== spot.id).length;   // ما بقي بعد المعروض الآن
+    $('qCount').textContent = items.length;
+    $('queueBox').classList.toggle('warn', left <= 1);
+    $('qWarn').textContent = left <= 1 ? (left ? '⚠️ بقي سؤال واحد — جهّز الأسئلة التالية' : '⚠️ الطابور فارغ — المنشّط يرى الترتيب بالإعجابات') : '';
+    $('queue').innerHTML = items.length ? items.map((q, i) => `
+      <div class="qi${spot && q.id === spot.id ? ' onscreen' : ''}">
+        <span class="qn">${i + 1}</span>
+        <span class="qt">${esc(q.body)}<small>♥ ${q.likes}${q.author ? ' · ' + esc(q.author) : ''}${spot && q.id === spot.id ? ' · 📺 على الشاشة الآن' : ''}</small></span>
+        <span class="qb">
+          <button type="button" data-qa="up" data-q="${q.id}" title="أعلى" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" data-qa="down" data-q="${q.id}" title="أسفل" ${i === items.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" data-qa="remove" data-q="${q.id}" title="إخراج من الطابور">✕</button>
+        </span>
+      </div>`).join('') : '<div class="qempty">أضف الأسئلة من تبويب «المعروضة» بزر ➕ إلى الطابور، وسيطرحها المنشّط بالترتيب.</div>';
+  }
+  async function queueAct(action, id) {
+    busy = true;
+    try {
+      queue = await rpc('admin_queue', { p_pin: pin, p_event: ev.id, p_question: id, p_action: action });
+      if (action === 'add') toast('أُضيف إلى الطابور ✓', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+    finally { busy = false; render(); }
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-qa]'); if (!b) return;
+    b.disabled = true; queueAct(b.dataset.qa, b.dataset.q);
+  });
 
   async function load() {
     clearTimeout(timer);
@@ -200,6 +261,8 @@
       }
       const d = await rpc('admin_list_questions', { p_pin: pin, p_event: ev.id });
       ev = d.event; qs = d.questions;
+      try { queue = await rpc('admin_queue', { p_pin: pin, p_event: ev.id }); queueOn = Array.isArray(queue); if (!queueOn) queue = []; }
+      catch (_) { queue = []; queueOn = false; }   // قبل تشغيل update-queue.sql لا يظهر الطابور
       $('title').firstChild.textContent = ev.title;
       $('title').querySelector('small').textContent = '📋 مرافق المنشّط · ' + (ev.moderation ? 'المراجعة مفعّلة: الأسئلة تنتظر قبولك' : 'المراجعة معطّلة: الأسئلة تُنشر مباشرة');
       Nadwa.syncClock(ev); phaseUI.refresh();
@@ -225,6 +288,7 @@
     const q = qs.find(x => x.id === id);
     if (a === 'edit') { editing = id; render(); const t = $('editText'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
     if (a === 'cancel') { editing = null; render(); return; }
+    if (a === 'queue') return queueAct('add', id);
     busy = true;
     try {
       if (a === 'save' || a === 'saveapprove') {
@@ -239,6 +303,7 @@
       } else {
         await rpc('admin_set_status', { p_pin: pin, p_question: id, p_status: a });
         if (q) { q.status = a; if (a === 'answered') q.answered_at = new Date().toISOString(); }
+        if (a !== 'approved') queue = queue.filter(x => x !== id);
         if (['hidden', 'pending'].includes(a) && ev.spotlight_id === id) ev.spotlight_id = null;
       }
     } catch (e) { toast(e.message, 'err'); }

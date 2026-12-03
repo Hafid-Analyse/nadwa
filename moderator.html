@@ -70,6 +70,7 @@
   .item.r2 .rank { background: var(--brown); color: #fff; border-color: transparent; }
   .item.r3 .rank { background: color-mix(in srgb, var(--flame) 85%, #000); color: #fff; border-color: transparent; }
   .item.r1 { border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+  .qnote { font-size: .86rem; color: var(--muted); background: var(--field); border: 1px dashed var(--field-line); border-radius: 12px; padding: .45em .8em; margin-bottom: .6rem; }
   .item .b { flex: 1; min-width: 0; }
   .item .t { display: block; font-size: 1.06rem; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
   .item .m { font-size: .8rem; color: var(--muted); margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; }
@@ -152,7 +153,8 @@
       <section class="card now" id="now"></section>
     </div>
     <main>
-      <div class="sec-title"><h2 id="listTitle">الأسئلة المقبولة</h2><small>مرتّبة حسب الإعجابات · اضغط على سؤال لعرضه</small></div>
+      <div class="sec-title"><h2 id="listTitle">الأسئلة المقبولة</h2><small id="listSub">مرتّبة حسب الإعجابات · اضغط على سؤال لعرضه</small></div>
+      <div class="qnote" id="qnote" hidden>الطابور فارغ — الترتيب الآن بالإعجابات</div>
       <div id="list"></div>
       <details class="answered" id="ansBox" hidden>
         <summary><span id="ansTitle">تمت الإجابة</span></summary>
@@ -172,6 +174,7 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   let pin, ev, qs = [], timer, busy = false, sheetFor = null;
+  let queue = [], queueOn = false;   // طابور المرافق: معرّفات الأسئلة بالترتيب
   const heart = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4h2c.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>';
   const meta = q => [q.author ? esc(q.author) : 'بدون اسم', q.target ? 'إلى: ' + esc(q.target) : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
 
@@ -192,15 +195,21 @@
       لا يوجد سؤال على الشاشة<br><small>اختر سؤالًا من القائمة لعرضه</small></div>`;
     if (spot) { $('doneBtn').onclick = () => markDone(spot.id, true); $('clearBtn').onclick = clearSpot; }
 
-    // القائمة: المقبولة فقط، مرتّبة بالإعجابات
-    const rows = qs.filter(q => q.status === 'approved' && (!spot || q.id !== spot.id))
+    // القائمة: المقبولة فقط — أسئلة طابور المرافق أولًا بترتيبه، ثم البقية بالإعجابات
+    const qpos = new Map(queue.map((id, i) => [id, i]));
+    const approved = qs.filter(q => q.status === 'approved' && (!spot || q.id !== spot.id));
+    const queued = approved.filter(q => qpos.has(q.id)).sort((a, b) => qpos.get(a.id) - qpos.get(b.id));
+    const rest = approved.filter(q => !qpos.has(q.id))
                    .sort((a, b) => b.likes - a.likes || a.created_at.localeCompare(b.created_at));
+    const rows = [...queued, ...rest];
+    $('qnote').hidden = !(queueOn && !queued.length && rest.length);
+    $('listSub').textContent = (queueOn && queued.length ? 'بترتيب مرافق المنشّط' : 'مرتّبة حسب الإعجابات') + ' · اضغط على سؤال لعرضه';
     const max = Math.max(1, ...rows.map(q => q.likes));
     $('listTitle').textContent = `الأسئلة المقبولة (${rows.length})`;
     document.title = (rows.length ? `(${rows.length}) ` : '') + 'المنشّط';
     flip($('list'), () => {
       $('list').innerHTML = rows.length ? rows.map((q, i) => `
-        <button type="button" class="item${i < 3 && q.likes > 0 ? ' r' + (i + 1) : ''}" data-id="${q.id}" data-open="${q.id}">
+        <button type="button" class="item${i < 3 && (q.likes > 0 || qpos.has(q.id)) ? ' r' + (i + 1) : ''}" data-id="${q.id}" data-open="${q.id}">
           <span class="rank">${i + 1}</span>
           <span class="b"><span class="t">${esc(q.body)}</span><span class="m">${meta(q)}</span></span>
           <span class="n">${heart}${q.likes}</span>
@@ -292,6 +301,8 @@
       }
       const d = await rpc('admin_list_questions', { p_pin: pin, p_event: ev.id });
       ev = d.event; qs = d.questions;
+      try { queue = await rpc('admin_queue', { p_pin: pin, p_event: ev.id }); queueOn = Array.isArray(queue); if (!queueOn) queue = []; }
+      catch (_) { queue = []; queueOn = false; }   // قبل تشغيل update-queue.sql: الترتيب بالإعجابات كما كان
       $('title').firstChild.textContent = ev.title;
       Nadwa.syncClock(ev); phaseUI.refresh();
       applyTheme(ev);
